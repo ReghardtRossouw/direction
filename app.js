@@ -1,30 +1,3 @@
-// v1.2: keep the shell at a stable full-screen height in iOS standalone mode.
-const root = document.documentElement;
-const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-function setShellHeight(){
-  const vv=window.visualViewport;
-  const measured=window.innerHeight || root.clientHeight;
-  const editing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
-  let h=measured;
-  if(appleMobile && standalone()){
-    const portrait=matchMedia('(orientation: portrait)').matches;
-    const full=portrait?Math.max(screen.width,screen.height):Math.min(screen.width,screen.height);
-    const fullWidth=portrait?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
-    // Use physical screen in CSS pixels only for a full-width standalone window.
-    if(full && Math.abs(window.innerWidth-fullWidth)<8 && Math.abs(full-measured)<150) h=full;
-  }
-  if(editing && vv && vv.height < h-100) h=vv.height;
-  root.style.setProperty('--shell-height',Math.round(h)+'px');
-}
-setShellHeight();
-window.addEventListener('resize',setShellHeight);
-window.addEventListener('orientationchange',()=>setTimeout(setShellHeight,250));
-window.addEventListener('pageshow',setShellHeight);
-window.visualViewport?.addEventListener('resize',setShellHeight);
-document.addEventListener('focusin',setShellHeight);
-document.addEventListener('focusout',()=>setTimeout(setShellHeight,250));
-
 const storageKey='direction.pwa.v1';
 const fresh=()=>({version:1,goals:[],tasks:[],logs:[],focus:{},calendars:null,reviews:{},revision:0,events:[],calendarSources:[],calendarImported:null,visions:[],rewards:[],motivation:[],deferred:{}});
 function validState(x){return x && x.version===1 && Array.isArray(x.goals)&&Array.isArray(x.tasks)&&Array.isArray(x.logs)&&x.focus&&x.reviews;}
@@ -39,7 +12,7 @@ function key(d=new Date()){return d.getFullYear()+'-'+String(d.getMonth()+1).pad
 function date(k){return new Date(k+'T00:00:00')}
 function delta(a,b){const x=date(a),y=date(b);return Math.round((Date.UTC(x.getFullYear(),x.getMonth(),x.getDate())-Date.UTC(y.getFullYear(),y.getMonth(),y.getDate()))/86400000)}
 function week(){const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));return key(d)}
-function save(){s.revision=(s.revision||0)+1;try{if(loadWarning)throw Error(loadWarning);const old=localStorage.getItem(storageKey);if(old){try{localStorage.setItem(storageKey+'.previous',old)}catch(e){}}try{localStorage.setItem(storageKey,JSON.stringify(s))}catch(e){localStorage.removeItem(storageKey+'.previous');localStorage.setItem(storageKey,JSON.stringify(s))}$('saveStatus').textContent='v1.3';}catch(e){$('saveStatus').textContent='Save failed — export backup';alert('Data could not be saved. Export a backup in Settings.');}}
+function save(){s.revision=(s.revision||0)+1;try{if(loadWarning)throw Error(loadWarning);const old=localStorage.getItem(storageKey);if(old){try{localStorage.setItem(storageKey+'.previous',old)}catch(e){}}try{localStorage.setItem(storageKey,JSON.stringify(s))}catch(e){localStorage.removeItem(storageKey+'.previous');localStorage.setItem(storageKey,JSON.stringify(s))}$('saveStatus').textContent='v1.3.1';}catch(e){$('saveStatus').textContent='Save failed — export backup';alert('Data could not be saved. Export a backup in Settings.');}}
 function focus(){return s.focus[key()]||(s.focus[key()]=[])}
 function entries(g){return s.logs.filter(l=>l.id===g.id)}
 function count(g){return entries(g).filter(l=>g.period==='week'?l.day>=week()&&l.day<=key():g.period==='year'?l.day.slice(0,4)===key().slice(0,4):true).length}
@@ -52,7 +25,7 @@ function eventScore(e){let d=delta(key(new Date(e.start)),key());return {score:d
 function items(){let arr=[];s.tasks.filter(t=>!t.done).forEach(t=>arr.push({id:t.id,kind:'task',name:t.name,...taskScore(t)}));s.goals.filter(g=>!g.paused&&count(g)<g.target&&!focus().some(f=>f.id===g.id&&f.done)).forEach(g=>arr.push({id:g.id,kind:'goal',name:g.name,...goalScore(g)}));visibleEvents().filter(assessment).filter(e=>delta(key(new Date(e.start)),key())<=14).forEach(e=>{let id=eventKey(e);if(!s.logs.some(l=>l.id===id))arr.push({id,kind:'event',name:e.title,...eventScore(e)})});return arr.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name))}
 function level(n){return n>=90?['Very high','high']:n>=70?['High','high']:n>=40?['Medium','medium']:['Low','low']}
 function nav(){const icons={Today:'<path d="M3 10 12 3l9 7v10H3z"/><path d="M9 20v-7h6v7"/>',Goals:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',Calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h2m4 0h2m-8 3h2"/>',Academics:'<path d="m2 9 10-5 10 5-10 5zM6 11v6c3 3 9 3 12 0v-6m4-2v7"/>',Review:'<path d="M4 4v16h16M8 16l4-5 4 2 4-7"/>',Settings:'<circle cx="12" cy="12" r="3"/><path d="m12 2 2 3 3 .5 3 2-1 4 1 4-3 2-3 .5-2 3-2-3-3-.5-3-2 1-4-1-4 3-2 3-.5z"/>'};const el=$('nav');if(!el.children.length){for(const t of Object.keys(icons)){const b=document.createElement('button');b.dataset.tab=t;b.type='button';b.innerHTML='<span class="navicon"><svg viewBox="0 0 24 24" aria-hidden="true">'+icons[t]+'</svg></span>'+t;b.addEventListener('click',()=>go(t));el.appendChild(b);}}for(const b of el.children){const active=b.dataset.tab===tab;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}}
-function go(t){if(document.activeElement instanceof HTMLElement)document.activeElement.blur();tab=t;editor=null;render();document.querySelector('main').scrollTop=0;setShellHeight();}
+function go(t){if(document.activeElement instanceof HTMLElement)document.activeElement.blur();tab=t;editor=null;render();document.querySelector('main').scrollTop=0;}
 function eventRows(es,showDate=false){return es.length?es.map(e=>'<div class="event"><div>'+esc(e.title)+'</div><small>'+esc((showDate?new Date(e.start).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+' · ':'')+(e.allDay?'All day':new Date(e.start).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}))+' · '+e.calendarTitle)+'</small></div>').join(''):'<div class="empty">Nothing scheduled.</div>'}
 function section(title,content){return '<div class="section"><h2>'+title+'</h2>'+content+'</div>'}
 function btn(label,action,cl=''){return '<button class="'+cl+'" onclick="'+action+'">'+label+'</button>'}
@@ -76,7 +49,7 @@ function submitEdit(){const name=$('name').value.trim();if(!name){$('error').tex
 function deleteItem(){if(!confirm('Delete this item? Activity history is retained.'))return;const id=editor.id;if(editor.kind==='goal')s.goals=s.goals.filter(x=>x.id!==id);else s.tasks=s.tasks.filter(x=>x.id!==id);Object.keys(s.focus).forEach(k=>s.focus[k]=s.focus[k].filter(x=>x.id!==id));editor=null;save();render()}
 function calendarStatus(){return '<div class="tag">'+(s.calendarImported?'Last import '+esc(new Date(s.calendarImported).toLocaleString('en-GB'))+(Date.now()-Date.parse(s.calendarImported)>86400000?' · update recommended':''):'Not synced')+'</div>'}
 function calendarPage(){return '<div class="row"><h2>Calendar</h2>'+btn('Sync',"go('Settings')",'primary')+'</div>'+calendarStatus()+'<div class="card">'+eventRows(visibleEvents(),true)+'</div><div class="section"><h2>Pin an upcoming event</h2><div class="card">'+(visibleEvents().length?visibleEvents().map(e=>'<div class="row focusrow"><span class="grow">'+esc(e.title)+'<br><small>'+esc(key(new Date(e.start)))+'</small></span>'+btn(s.rewards.some(r=>r.eventKey===eventKey(e))?'Pinned':'Pin','pinEvent('+arg(eventKey(e))+')','ghost')+'</div>').join(''):'<small>No imported events.</small>')+'</div></div>'}
-function settings(){return '<h2>Settings</h2><div class="card"><h3>Calendars to display</h3><small>Uncheck calendars you do not want to see. Calendar events never imply attendance.</small>'+boot.calendars.map(c=>'<label class="row" style="margin:12px 0"><span>'+esc(c.title)+'</span><input class="check" type="checkbox" '+(s.calendars===null||s.calendars.includes(c.id)?'checked':'')+' onchange="calendarToggle('+arg(c.id)+',this.checked)"></label>').join('')+'</div><div class="card"><h3>Data and privacy</h3><small>Direction v1.3</small><br><small>Local browser storage. No cloud or AI requests. Export backups regularly; clearing site data can erase your records.</small><p>'+btn('Export backup','exportBackup()','primary')+' '+btn('Restore backup','chooseBackup()')+'</p><input id="backupInput" type="file" accept=".json,application/json" hidden onchange="restoreBackup(this)"><p>'+btn('Import calendar JSON','chooseCalendar()')+'</p><input id="calendarInput" type="file" accept=".json,application/json" hidden onchange="importCalendar(this)"><h3>Calendar sync</h3><small>Run the Direction Calendar Sync script, then paste the copied data here. Or import the JSON file above.</small><textarea id="calendarPaste" rows="3" placeholder="Paste calendar data"></textarea><p>'+btn('Import pasted calendar','pasteCalendar()','primary')+'</p></div>'}
+function settings(){return '<h2>Settings</h2><div class="card"><h3>Calendars to display</h3><small>Uncheck calendars you do not want to see. Calendar events never imply attendance.</small>'+boot.calendars.map(c=>'<label class="row" style="margin:12px 0"><span>'+esc(c.title)+'</span><input class="check" type="checkbox" '+(s.calendars===null||s.calendars.includes(c.id)?'checked':'')+' onchange="calendarToggle('+arg(c.id)+',this.checked)"></label>').join('')+'</div><div class="card"><h3>App updates</h3><small>Direction v1.3.1</small><p>'+btn('Check for updates','checkUpdate(true)')+'</p><p id="updateStatus" class="muted" role="status"></p><h3>Data and privacy</h3><br><small>Local browser storage. No cloud or AI requests. Export backups regularly; clearing site data can erase your records.</small><p>'+btn('Export backup','exportBackup()','primary')+' '+btn('Restore backup','chooseBackup()')+'</p><input id="backupInput" type="file" accept=".json,application/json" hidden onchange="restoreBackup(this)"><p>'+btn('Import calendar JSON','chooseCalendar()')+'</p><input id="calendarInput" type="file" accept=".json,application/json" hidden onchange="importCalendar(this)"><h3>Calendar sync</h3><small>Run the Direction Calendar Sync script, then paste the copied data here. Or import the JSON file above.</small><textarea id="calendarPaste" rows="3" placeholder="Paste calendar data"></textarea><p>'+btn('Import pasted calendar','pasteCalendar()','primary')+'</p></div>'}
 function calendarToggle(id,on){if(s.calendars===null)s.calendars=boot.calendars.map(c=>c.id);s.calendars=s.calendars.filter(x=>x!==id);if(on)s.calendars.push(id);save();render()}
 function review(){return '<h2>Weekly review</h2><small>Week beginning '+esc(week())+'</small>'+s.goals.map(g=>'<div class="card row"><span>'+esc(g.name)+'</span><b>'+entries(g).filter(l=>l.day>=week()&&l.day<=key()).length+' logged</b></div>').join('')+'<div class="card"><h3>Reflection</h3><small>What worked? What did you avoid? What would you change?</small><textarea id="reflection" rows="5" style="margin-top:10px">'+esc(s.reviews[week()]||'')+'</textarea><p>'+btn('Save reflection','saveReview()','primary')+'</p></div>'}
 function saveReview(){s.reviews[week()]=$('reflection').value;save();render()}
@@ -90,7 +63,7 @@ function refreshCalendar(){boot.events=s.events||[];boot.calendars=s.calendarSou
 function applyCalendar(x){if(!Array.isArray(x.events)||!x.events.every(e=>e&&typeof e.id==='string'&&typeof e.title==='string'&&typeof e.calendar==='string'&&typeof e.calendarTitle==='string'&&Number.isFinite(Date.parse(e.start))&&Number.isFinite(Date.parse(e.end))&&Date.parse(e.end)>=Date.parse(e.start)))throw Error('Invalid calendar export');s.events=[...new Map(x.events.map(e=>{const v={id:e.id,title:e.title,calendar:e.calendar,calendarTitle:e.calendarTitle,start:new Date(e.start).toISOString(),end:new Date(e.end).toISOString(),allDay:!!e.allDay};return [eventKey(v),v]})).values()];s.calendarSources=[...new Map([...(Array.isArray(x.calendars)?x.calendars.filter(c=>typeof c.id==='string'&&typeof c.title==='string'):[]),...s.events.map(e=>({id:e.calendar,title:e.calendarTitle}))].map(c=>[c.id,c])).values()];s.calendarImported=new Date().toISOString();refreshCalendar();save();render()}
 async function importCalendar(input){try{const file=input.files[0];if(!file)return;applyCalendar(JSON.parse(await file.text()))}catch(e){alert(e.message)}}
 function pasteCalendar(){try{applyCalendar(JSON.parse($('calendarPaste').value))}catch(e){alert('Could not import: '+e.message)}}
-if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{});}
+
 
 // Personal goals and motivation are separate from the daily dashboard.
 function goalPage(){return '<div class="subnav">'+['Active','Long-term','Rewards','Motivation'].map(t=>btn(t,'setGoalTab('+arg(t)+')',goalTab===t?'active':'')).join('')+'</div>'+(goalTab==='Active'?activeGoals():personalPage(goalTab==='Long-term'?'vision':goalTab==='Rewards'?'reward':'motivation'))}
@@ -109,3 +82,25 @@ function pinEvent(id){if(s.rewards.some(r=>r.eventKey===id)){go('Goals');setGoal
 render();
 
 let displayedDay=key();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!editor&&tab==='Today'){if(key()!==displayedDay){displayedDay=key();render()}else{const el=document.querySelector('.yearprogress');if(el)el.outerHTML=yearProgress()}}});
+
+// Update checks use a unique URL and never modify stored goals or calendar data.
+const BUILD='1.3.1';
+let registration=null, updateCheckRunning=false;
+if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{registration=reg;return reg.update()}).catch(()=>{});}
+async function checkUpdate(manual=false){
+ if(updateCheckRunning)return;updateCheckRunning=true;
+ const report=message=>{const el=$('updateStatus');if(el)el.textContent=message;};
+ if(manual)report('Checking…');
+ try{
+  if(registration)registration.update().catch(()=>{});
+  const url=new URL('./index.html',location.href);url.searchParams.set('direction-update',Date.now().toString());
+  const response=await fetch(url,{cache:'no-store'});if(!response.ok)throw Error('Update check failed');
+  const html=await response.text();const doc=new DOMParser().parseFromString(html,'text/html');
+  const remote=doc.querySelector('meta[name="direction-version"]')?.content||doc.querySelector('.build-version')?.textContent?.trim().replace(/^v/,'');
+  if(!remote)throw Error('Version unavailable');
+  const parts=v=>v.split('.').map(Number);const l=parts(BUILD),r=parts(remote);let newer=false;for(let i=0;i<Math.max(l.length,r.length);i++){if((r[i]||0)!==(l[i]||0)){newer=(r[i]||0)>(l[i]||0);break;}}
+  if(newer){const notice=$('updateNotice');notice.hidden=false;notice.querySelector('span').textContent='Version '+remote+' available';report('Update available. Use the button above.');}else if(manual)report(remote===BUILD?'You’re up to date.':'Server version: '+remote+'. Check deployment.');
+ }catch(e){if(manual)report('Could not check for updates. Check your connection.');}finally{updateCheckRunning=false;}
+}
+function reloadUpdate(){if(editor||document.activeElement?.matches('input,textarea,select')){if(!confirm('Reload? Any unsaved edits will be lost.'))return;}else if(!confirm('Reload Direction to apply the update? Saved data will remain.'))return;const u=new URL('./',location.href);u.searchParams.set('v',Date.now().toString());location.replace(u.href);}
+window.addEventListener('online',()=>checkUpdate());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});checkUpdate();
