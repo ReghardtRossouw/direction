@@ -1,3 +1,29 @@
+// v1.2: keep the shell at a stable full-screen height in iOS standalone mode.
+const root = document.documentElement;
+const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function setShellHeight(){
+  const vv=window.visualViewport;
+  const measured=window.innerHeight || root.clientHeight;
+  const editing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  let h=measured;
+  if(appleMobile && standalone()){
+    const portrait=matchMedia('(orientation: portrait)').matches;
+    const full=portrait?Math.max(screen.width,screen.height):Math.min(screen.width,screen.height);
+    const fullWidth=portrait?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
+    // Use physical screen in CSS pixels only for a full-width standalone window.
+    if(full && Math.abs(window.innerWidth-fullWidth)<8 && Math.abs(full-measured)<150) h=full;
+  }
+  if(editing && vv && vv.height < h-100) h=vv.height;
+  root.style.setProperty('--shell-height',Math.round(h)+'px');
+}
+setShellHeight();
+window.addEventListener('resize',setShellHeight);
+window.addEventListener('orientationchange',()=>setTimeout(setShellHeight,250));
+window.addEventListener('pageshow',setShellHeight);
+window.visualViewport?.addEventListener('resize',setShellHeight);
+document.addEventListener('focusin',setShellHeight);
+document.addEventListener('focusout',()=>setTimeout(setShellHeight,250));
 
 const storageKey='direction.pwa.v1';
 const fresh=()=>({version:1,goals:[],tasks:[],logs:[],focus:{},calendars:null,reviews:{},revision:0,events:[],calendarSources:[],calendarImported:null});
@@ -25,8 +51,8 @@ function eventKey(e){return 'event:'+e.id+':'+e.start}
 function eventScore(e){let d=delta(key(new Date(e.start)),key());return {score:d<=0?100:d===1?90:d<=3?75:d<=7?60:35,reason:(d===0?'Today':d===1?'Tomorrow':'In '+d+' days')+' · Calendar assessment; weight not configured'}}
 function items(){let arr=[];s.tasks.filter(t=>!t.done).forEach(t=>arr.push({id:t.id,kind:'task',name:t.name,...taskScore(t)}));s.goals.filter(g=>!g.paused&&count(g)<g.target&&!focus().some(f=>f.id===g.id&&f.done)).forEach(g=>arr.push({id:g.id,kind:'goal',name:g.name,...goalScore(g)}));visibleEvents().filter(assessment).filter(e=>delta(key(new Date(e.start)),key())<=14).forEach(e=>{let id=eventKey(e);if(!s.logs.some(l=>l.id===id))arr.push({id,kind:'event',name:e.title,...eventScore(e)})});return arr.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name))}
 function level(n){return n>=70?['High','high']:n>=40?['Medium','medium']:['Low','low']}
-function nav(){const icons={'Today':'◉','Goals':'◎','Calendar':'▦','Academics':'▤','Review':'↗','Settings':'⚙'};$('nav').innerHTML=Object.keys(icons).map(t=>'<button class="'+(tab===t?'active':'')+'" onclick="go(\''+t+'\')"><span class="navicon">'+icons[t]+'</span>'+t+'</button>').join('')}
-function go(t){tab=t;editor=null;render();document.querySelector('main').scrollTop=0;}
+function nav(){const icons={'Today':'◉','Goals':'◎','Calendar':'▦','Academics':'▤','Review':'↗','Settings':'⚙'};const el=$('nav');if(!el.children.length){for(const t of Object.keys(icons)){const b=document.createElement('button');b.dataset.tab=t;b.type='button';b.innerHTML='<span class="navicon">'+icons[t]+'</span>'+t;b.addEventListener('click',()=>go(t));el.appendChild(b);}}for(const b of el.children){const active=b.dataset.tab===tab;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}}
+function go(t){if(document.activeElement instanceof HTMLElement)document.activeElement.blur();tab=t;editor=null;render();document.querySelector('main').scrollTop=0;setShellHeight();}
 function eventRows(es,showDate=false){return es.length?es.map(e=>'<div class="event"><div>'+esc(e.title)+'</div><small>'+esc((showDate?new Date(e.start).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+' · ':'')+(e.allDay?'All day':new Date(e.start).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}))+' · '+e.calendarTitle)+'</small></div>').join(''):'<div class="empty">Nothing scheduled.</div>'}
 function section(title,content){return '<div class="section"><h2>'+title+'</h2>'+content+'</div>'}
 function btn(label,action,cl=''){return '<button class="'+cl+'" onclick="'+action+'">'+label+'</button>'}
@@ -59,4 +85,4 @@ async function restoreBackup(input){try{const file=input.files[0];if(!file)retur
 function chooseCalendar(){$('calendarInput').click()}
 function refreshCalendar(){boot.events=s.events||[];boot.calendars=s.calendarSources||[];boot.calendarWarning=s.calendarImported?'Calendar imported '+new Date(s.calendarImported).toLocaleString()+' — not live.':'Apple Calendar connection not yet set up. Calendar file import is available in Settings.';}
 async function importCalendar(input){try{const file=input.files[0];if(!file)return;const x=JSON.parse(await file.text());if(!Array.isArray(x.events)||!x.events.every(e=>e&&typeof e.id==='string'&&typeof e.title==='string'&&typeof e.calendar==='string'&&typeof e.calendarTitle==='string'&&Number.isFinite(Date.parse(e.start))&&Number.isFinite(Date.parse(e.end))))throw Error('Invalid calendar export');s.events=x.events.map(e=>({...e,start:new Date(e.start).toISOString(),end:new Date(e.end).toISOString(),allDay:!!e.allDay}));s.calendarSources=[...new Map(s.events.map(e=>[e.calendar,{id:e.calendar,title:e.calendarTitle}])).values()];s.calendarImported=new Date().toISOString();refreshCalendar();save();render();}catch(e){alert(e.message)}}
-if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>{});}
+if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{});}
