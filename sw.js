@@ -1,5 +1,5 @@
-const CACHE='direction-pwa-v1.2';
-const FILES=['./','./index.html','./style.css?v=1.2','./app.js?v=1.2','./manifest.json','./icon-192.png','./icon-512.png'];
+const CACHE='direction-pwa-v1.3';
+const FILES=['./','./index.html','./style.css?v=1.3','./app.js?v=1.3','./manifest.json','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);
  await cache.addAll(FILES.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})));
